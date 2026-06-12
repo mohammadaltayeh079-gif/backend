@@ -16,7 +16,7 @@ builder.Services.AddSignalR();
 builder.Services.AddDataAccess();
 builder.Services.AddBusinessServices();
 builder.Services.AddHttpClient<EmailService>();
-
+builder.Services.AddHttpClient();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>

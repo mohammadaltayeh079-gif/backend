@@ -1,4 +1,5 @@
 ﻿using Dapper;
+using EhkiHealth.BusinessLayer.DTO.ChangePassword;
 using EhkiHealth.BusinessLayer.DTO.Patient;
 using EhkiHealth.DataAccessLayer.Interfaces;
 using Microsoft.Data.SqlClient;
@@ -95,9 +96,49 @@ namespace EhkiHealth.DataAccessLayer.Repository
 
             return count > 0;
         }
+        public async Task<bool> ChangePasswordAsync(int patientId, ChangePasswordDTO dto)
+        {
+            using var connection = new SqlConnection(_connectionString);
 
-        
+            string getPasswordSql = @"
+        SELECT password_hash
+        FROM patients
+        WHERE patient_id = @PatientId
+    ";
 
-        
+            var currentHash = await connection.QueryFirstOrDefaultAsync<string>(
+                getPasswordSql,
+                new { PatientId = patientId }
+            );
+
+            if (string.IsNullOrEmpty(currentHash))
+                return false;
+
+            bool isCurrentPasswordValid =
+                BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, currentHash);
+
+            if (!isCurrentPasswordValid)
+                return false;
+
+            string newHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+
+            string updateSql = @"
+        UPDATE patients
+        SET password_hash = @NewHash
+        WHERE patient_id = @PatientId
+    ";
+
+            var result = await connection.ExecuteAsync(updateSql, new
+            {
+                NewHash = newHash,
+                PatientId = patientId
+            });
+
+            return result > 0;
+        }
+
+
+
+
     }
 }

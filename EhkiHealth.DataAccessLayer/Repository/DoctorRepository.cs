@@ -1,4 +1,5 @@
-﻿using EhkiHealth.BusinessLayer.DTO.Doctor;
+﻿using EhkiHealth.BusinessLayer.DTO.ChangePassword;
+using EhkiHealth.BusinessLayer.DTO.Doctor;
 using EhkiHealth.BusinessLayer.Interfaces;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
@@ -659,6 +660,52 @@ namespace EhkiHealth.DataAccessLayer.Repositories
             }
 
             return patients;
+        }
+
+        public async Task<bool> ChangePasswordAsync(int doctorId, ChangePasswordDTO dto)
+        {
+            using SqlConnection connection = new SqlConnection(_connectionString);
+
+            string getPasswordQuery = @"
+        SELECT password_hash
+        FROM doctors
+        WHERE doctor_id = @DoctorId
+    ";
+
+            using SqlCommand getCommand = new SqlCommand(getPasswordQuery, connection);
+            getCommand.Parameters.AddWithValue("@DoctorId", doctorId);
+
+            await connection.OpenAsync();
+
+            object? result = await getCommand.ExecuteScalarAsync();
+
+            if (result == null)
+                return false;
+
+            string currentHash = result.ToString() ?? "";
+
+            bool isCurrentPasswordValid =
+                BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, currentHash);
+
+            if (!isCurrentPasswordValid)
+                return false;
+
+            string newHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+
+            string updateQuery = @"
+        UPDATE doctors
+        SET password_hash = @NewHash
+        WHERE doctor_id = @DoctorId
+    ";
+
+            using SqlCommand updateCommand = new SqlCommand(updateQuery, connection);
+
+            updateCommand.Parameters.AddWithValue("@NewHash", newHash);
+            updateCommand.Parameters.AddWithValue("@DoctorId", doctorId);
+
+            int rows = await updateCommand.ExecuteNonQueryAsync();
+
+            return rows > 0;
         }
     }
 

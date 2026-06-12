@@ -1,4 +1,5 @@
-﻿using EhkiHealth.BusinessLayer.DTO.Doctor;
+﻿using EhkiHealth.BusinessLayer.DTO.ChangePassword;
+using EhkiHealth.BusinessLayer.DTO.Doctor;
 using EhkiHealth.BusinessLayer.Interfaces;
 
 namespace EhkiHealth.BusinessLayer.Services
@@ -102,6 +103,10 @@ namespace EhkiHealth.BusinessLayer.Services
             email = email.Trim().ToLower();
 
             return await _doctorRepository.GetByEmailAsync(email);
+        }
+        public async Task<bool> ChangePasswordAsync(int doctorId, ChangePasswordDTO dto)
+        {
+            return await _doctorRepository.ChangePasswordAsync(doctorId, dto);
         }
 
     }

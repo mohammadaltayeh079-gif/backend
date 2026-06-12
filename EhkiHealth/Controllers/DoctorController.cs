@@ -1,10 +1,11 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using EhkiHealth.BusinessLayer.DTO.ChangePassword;
 using EhkiHealth.BusinessLayer.DTO.Doctor;
 using EhkiHealth.BusinessLayer.Services;
-using Microsoft.AspNetCore.Mvc;
 using Google.Apis.Auth;
-using Microsoft.Data.SqlClient;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 namespace EhkiHealth.API.Controllers
 {
     [ApiController]
@@ -235,6 +236,21 @@ namespace EhkiHealth.API.Controllers
                 message = "Intro video uploaded successfully",
                 introVideoPath = dbPath
             });
+        }
+        [HttpPut("change-password/{doctorId}")]
+        public async Task<IActionResult> ChangePassword(
+    int doctorId,
+    [FromBody] ChangePasswordDTO dto)
+        {
+            if (dto.NewPassword != dto.ConfirmPassword)
+                return BadRequest("كلمة المرور الجديدة غير متطابقة");
+
+            var result = await _doctorService.ChangePasswordAsync(doctorId, dto);
+
+            if (!result)
+                return BadRequest("كلمة المرور الحالية غير صحيحة");
+
+            return Ok("تم تغيير كلمة المرور بنجاح");
         }
 
         public class UploadIntroVideoRequest

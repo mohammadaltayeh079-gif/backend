@@ -1,18 +1,22 @@
 ﻿using EhkiHealth.BusinessLayer.DTO.ChatRoom;
 using EhkiHealth.BusinessLayer.Interfaces;
-
+using EhkiHealth.BusinessLayer.DTO.Notification;
 namespace EhkiHealth.BusinessLayer.Services
 {
     public class ChatService : IChatService
     {
         private readonly IChatRepository _chatRepository;
+        private readonly NotificationService _notificationService;
 
-        public ChatService(IChatRepository chatRepository)
+        public ChatService(
+            IChatRepository chatRepository,
+            NotificationService notificationService)
         {
             _chatRepository = chatRepository;
+            _notificationService = notificationService;
         }
 
-     
+
         public async Task<int> CreateRoomAsync(CreateChatRoomDTO dto)
         {
             if (dto == null)
@@ -39,7 +43,37 @@ namespace EhkiHealth.BusinessLayer.Services
             if (string.IsNullOrWhiteSpace(dto.MessageText))
                 throw new ArgumentException("Message cannot be empty");
 
-            return await _chatRepository.SendMessageAsync(dto);
+            var messageId = await _chatRepository.SendMessageAsync(dto);
+
+            var room = await _chatRepository.GetRoomNotifyDetailsAsync(dto.RoomId);
+
+            if (room != null)
+            {
+                if (dto.SenderType == "Patient")
+                {
+                    await _notificationService.CreateNotificationAsync(new CreateNotificationDTO
+                    {
+                        UserId = room.DoctorId.ToString(),
+                        UserType = "Doctor",
+                        Title = "رسالة جديدة",
+                        Message = $"لديك رسالة جديدة من {room.PatientName}",
+                        NotificationType = "chat_reply"
+                    });
+                }
+                else if (dto.SenderType == "Doctor")
+                {
+                    await _notificationService.CreateNotificationAsync(new CreateNotificationDTO
+                    {
+                        UserId = room.PatientId.ToString(),
+                        UserType = "Patient",
+                        Title = "رسالة جديدة",
+                        Message = $"لديك رسالة جديدة من الدكتور {room.DoctorName}",
+                        NotificationType = "chat_reply"
+                    });
+                }
+            }
+
+            return messageId;
         }
 
 

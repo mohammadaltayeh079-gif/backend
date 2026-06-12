@@ -16,12 +16,10 @@ namespace EhkiHealth.DataAccessLayer.Repositories
         }
 
         public async Task<bool> EmailExistsAsync(string email)
-        {
+        {//هيك منعت تكرار الايميل
             using SqlConnection connection = new SqlConnection(_connectionString);
 
-            string query = @"
-                SELECT COUNT(*)
-                FROM
+            string query = @"SELECT COUNT(*)FROM
                 (
                     SELECT email
                     FROM doctors
@@ -33,8 +31,7 @@ namespace EhkiHealth.DataAccessLayer.Repositories
                     FROM doctor_registration_requests
                     WHERE LOWER(email) = LOWER(@Email)
                       AND request_status IN ('Pending', 'Approved')
-                ) AS ExistingEmails
-            ";
+                ) AS ExistingEmails";
 
             using SqlCommand command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@Email", email);

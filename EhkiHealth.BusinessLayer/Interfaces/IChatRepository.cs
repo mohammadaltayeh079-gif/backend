@@ -18,5 +18,6 @@ namespace EhkiHealth.BusinessLayer.Interfaces
         Task<IEnumerable<ChatRoomResponseDTO>> GetUserRoomsAsync(int userId, string userType);
 
         Task<int> MarkMessagesAsReadAsync(int roomId, int userId);
+        Task<ChatRoomNotifyDTO?> GetRoomNotifyDetailsAsync(int roomId);
     }
 }

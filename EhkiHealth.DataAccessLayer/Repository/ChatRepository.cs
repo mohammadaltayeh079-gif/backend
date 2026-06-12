@@ -167,6 +167,27 @@ namespace EhkiHealth.DataAccessLayer.Repository
 
             return rows;
         }
+        public async Task<ChatRoomNotifyDTO?> GetRoomNotifyDetailsAsync(int roomId)
+        {
+            using var conn = new SqlConnection(_connectionString);
 
+            var sql = @"
+    SELECT 
+        cr.room_id AS RoomId,
+        cr.patient_id AS PatientId,
+        cr.doctor_id AS DoctorId,
+        p.nickname AS PatientName,
+        d.full_name_ar AS DoctorName
+    FROM chat_rooms cr
+    LEFT JOIN patients p ON cr.patient_id = p.patient_id
+    LEFT JOIN doctors d ON cr.doctor_id = d.doctor_id
+    WHERE cr.room_id = @RoomId
+    ";
+
+            return await conn.QueryFirstOrDefaultAsync<ChatRoomNotifyDTO>(
+                sql,
+                new { RoomId = roomId }
+            );
+        }
     }
 }

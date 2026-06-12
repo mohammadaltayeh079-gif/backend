@@ -1,10 +1,13 @@
 ﻿using Dapper;
+using EhkiHealth.BusinessLayer.DTO.ChangePassword;
+using EhkiHealth.BusinessLayer.DTO.Notification;
 using EhkiHealth.BusinessLayer.DTO.Patient;
+using EhkiHealth.BusinessLayer.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using System.Security.Cryptography;
 using System.Text;
-
+using EhkiHealth.DataAccessLayer.Interfaces;
 namespace EhkiHealth.PresentationLayer.Controllers
 {
     [ApiController]
@@ -12,10 +15,13 @@ namespace EhkiHealth.PresentationLayer.Controllers
     public class PatientController : ControllerBase
     {
         private readonly IConfiguration _configuration;
-
-        public PatientController(IConfiguration configuration)
+        private readonly NotificationService _notificationService;
+        private readonly IPatientRepository _patientRepository;
+        public PatientController(IConfiguration configuration,NotificationService notificationService,IPatientRepository patientRepository)
         {
             _configuration = configuration;
+            _notificationService = notificationService;
+            _patientRepository = patientRepository;
         }
 
         private SqlConnection CreateConnection()
@@ -62,26 +68,32 @@ namespace EhkiHealth.PresentationLayer.Controllers
                 return BadRequest(new { message = "هذا الاسم مستخدم بالفعل، اختر اسمًا آخر" });
 
             var passwordHash = HashPassword(dto.Password);
-
+            var recoveryCode = GenerateRecoveryCode();
             var newPatient = await connection.QuerySingleAsync<PatientLoginResponse>(
                 @"
-                INSERT INTO patients
-                    (app_uuid, nickname, avatar, password_hash, created_at, last_active_at)
+               INSERT INTO patients(app_uuid, nickname, avatar, password_hash, recovery_code, created_at, last_active_at)
                 OUTPUT 
                     INSERTED.patient_id AS PatientId,
                     INSERTED.nickname AS Nickname,
                     INSERTED.avatar AS Avatar
-                VALUES
-                    (@AppUuid, @Nickname, N'', @PasswordHash, GETDATE(), GETDATE())
+                VALUES(@AppUuid, @Nickname, N'', @PasswordHash, @RecoveryCode, GETDATE(), GETDATE())
                 ",
                 new
                 {
                     dto.AppUuid,
                     Nickname = nickname,
-                    PasswordHash = passwordHash
+                    PasswordHash = passwordHash,
+                    RecoveryCode = recoveryCode
                 }
             );
-
+            await _notificationService.CreateNotificationAsync(new CreateNotificationDTO
+            {
+                UserId = newPatient.PatientId.ToString(),
+                UserType = "Patient",
+                Title = "كود استرجاع الحساب",
+                Message = $"احتفظ بهذا الكود لاسترجاع حسابك عند تغيير الجهاز: {recoveryCode}",
+                NotificationType = "account_recovery_code"
+            });
             return Ok(newPatient);
         }
 
@@ -204,13 +216,91 @@ namespace EhkiHealth.PresentationLayer.Controllers
 
             return Ok(new { message = "تم تغيير كلمة المرور بنجاح" });
         }
+        [HttpPost("recover-account")]
+        public async Task<IActionResult> RecoverAccount([FromBody] RecoverAccountRequest dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto.AppUuid))
+                return BadRequest(new { message = "AppUuid is required" });
 
+            if (string.IsNullOrWhiteSpace(dto.RecoveryCode))
+                return BadRequest(new { message = "كود الاسترجاع مطلوب" });
+
+            if (string.IsNullOrWhiteSpace(dto.Password))
+                return BadRequest(new { message = "كلمة المرور مطلوبة" });
+
+            using var connection = CreateConnection();
+
+            var passwordHash = HashPassword(dto.Password);
+
+            var patient = await connection.QueryFirstOrDefaultAsync<PatientLoginResponse>(
+                @"
+        SELECT
+            patient_id AS PatientId,
+            nickname AS Nickname,
+            avatar AS Avatar
+        FROM patients
+        WHERE recovery_code = @RecoveryCode
+        AND password_hash = @PasswordHash
+        ",
+                new
+                {
+                    RecoveryCode = dto.RecoveryCode.Trim().ToUpper(),
+                    PasswordHash = passwordHash
+                }
+            );
+
+            if (patient == null)
+            {
+                return BadRequest(new
+                {
+                    message = "كود الاسترجاع أو كلمة المرور غير صحيحة"
+                });
+            }
+
+            await connection.ExecuteAsync(
+                @"
+        UPDATE patients
+        SET app_uuid = @AppUuid,
+            last_active_at = GETDATE()
+        WHERE patient_id = @PatientId
+        ",
+                new
+                {
+                    dto.AppUuid,
+                    patient.PatientId
+                }
+            );
+
+            return Ok(patient);
+        }
+        [HttpPut("change-password/{patientId}")]
+        public async Task<IActionResult> ChangePassword(
+    int patientId,
+    [FromBody] ChangePasswordDTO dto)
+        {
+            if (dto.NewPassword != dto.ConfirmPassword)
+                return BadRequest("كلمة المرور الجديدة غير متطابقة");
+
+            var result = await _patientRepository.ChangePasswordAsync(patientId, dto);
+
+            if (!result)
+                return BadRequest("كلمة المرور الحالية غير صحيحة");
+
+            return Ok("تم تغيير كلمة المرور بنجاح");
+        }
         private static string HashPassword(string password)
         {
             using var sha = SHA256.Create();
             var bytes = Encoding.UTF8.GetBytes(password);
             var hash = sha.ComputeHash(bytes);
             return Convert.ToBase64String(hash);
+        }
+        private static string GenerateRecoveryCode()
+        {
+            return Guid.NewGuid()
+                .ToString("N")
+                .Substring(0, 8)
+                .ToUpper();
         }
 
         public class DeviceCheckRequest
@@ -246,4 +336,5 @@ namespace EhkiHealth.PresentationLayer.Controllers
         public string Avatar { get; set; } = "";
         public string PasswordHash { get; set; } = "";
     }
+
 }

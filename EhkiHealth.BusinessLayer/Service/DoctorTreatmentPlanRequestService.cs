@@ -217,10 +217,7 @@ namespace EhkiHealth.BusinessLayer.Services
             );
         }
 
-        public async Task<bool> CompleteItemForPatientAsync(
-    int planId,
-    int patientId,
-    int itemId)
+        public async Task<bool> CompleteItemForPatientAsync(int planId,int patientId,int itemId)
         {
             if (planId <= 0)
                 throw new ArgumentException("PlanId is required.");
@@ -240,6 +237,12 @@ namespace EhkiHealth.BusinessLayer.Services
 
             if (result)
             {
+                await _repository.UnlockNextItemForPatientAsync(
+                    planId,
+                    patientId,
+                    itemId
+                );
+
                 await _repository.UpdatePatientProgressAsync(
                     planId,
                     patientId

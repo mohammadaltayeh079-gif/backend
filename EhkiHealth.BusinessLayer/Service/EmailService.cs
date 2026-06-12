@@ -21,24 +21,12 @@ namespace EhkiHealth.BusinessLayer.Services
             string senderEmail = _configuration["EmailSettings:SenderEmail"] ?? "";
             string senderName = _configuration["EmailSettings:SenderName"] ?? "Ehki Platform";
             string apiKey = _configuration["EmailSettings:BrevoApiKey"] ?? "";
-
-            if (string.IsNullOrWhiteSpace(senderEmail) || string.IsNullOrWhiteSpace(apiKey))
-                throw new Exception("Brevo email settings are missing.");
+            //هيك قرا من appsetting.json المرسل واسم المرسل وapikey
+            if (string.IsNullOrWhiteSpace(senderEmail) || string.IsNullOrWhiteSpace(apiKey))throw new Exception("Brevo email settings are missing.");
 
             var emailData = new
             {
-                sender = new
-                {
-                    name = senderName,
-                    email = senderEmail
-                },
-                to = new[]
-                {
-                    new
-                    {
-                        email = toEmail
-                    }
-                },
+                sender = new{name = senderName, email = senderEmail},to = new[]{new{email = toEmail}},
                 subject = "كود التحقق من البريد الإلكتروني - احكِ",
                 htmlContent = $@"
                     <div style='font-family:Arial; direction:rtl; text-align:right;'>

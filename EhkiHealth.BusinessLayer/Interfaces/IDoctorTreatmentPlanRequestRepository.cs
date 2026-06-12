@@ -32,6 +32,8 @@ namespace EhkiHealth.DataAccessLayer.Interfaces
         Task<PatientTreatmentPlanProgressDTO?> GetPatientProgressForPatientAsync(int planId,int patientId);
         Task<bool> CompleteItemForPatientAsync(int planId,int patientId,int itemId);
         Task UpdatePatientProgressAsync(int planId,int patientId);
+        Task<bool> UnlockNextItemForPatientAsync(int planId, int patientId, int itemId);
+
     }
 
 }

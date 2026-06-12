@@ -1,0 +1,17 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace EhkiHealth.BusinessLayer.DTO.ChatRoom
+{
+    public class ChatRoomNotifyDTO
+    {
+        public int RoomId { get; set; }
+        public int PatientId { get; set; }
+        public int DoctorId { get; set; }
+        public string PatientName { get; set; } = "";
+        public string DoctorName { get; set; } = "";
+    }
+}

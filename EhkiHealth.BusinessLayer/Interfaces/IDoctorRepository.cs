@@ -1,4 +1,5 @@
-﻿using EhkiHealth.BusinessLayer.DTO.Doctor;
+﻿using EhkiHealth.BusinessLayer.DTO.ChangePassword;
+using EhkiHealth.BusinessLayer.DTO.Doctor;
 
 namespace EhkiHealth.BusinessLayer.Interfaces
 {
@@ -21,5 +22,6 @@ namespace EhkiHealth.BusinessLayer.Interfaces
         Task<List<DoctorPatientDTO>> GetDoctorCoursePatientsAsync(int doctorId);
         Task<List<DoctorPatientDTO>> GetDoctorPlanPatientsAsync(int doctorId);
         Task<List<DoctorPatientDTO>> GetDoctorSessionPatientsAsync(int doctorId);
+        Task<bool> ChangePasswordAsync(int doctorId, ChangePasswordDTO dto);
     }
 }

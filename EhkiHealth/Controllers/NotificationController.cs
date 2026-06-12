@@ -1,7 +1,8 @@
 ﻿using EhkiHealth.BusinessLayer.DTO.Notification;
 using EhkiHealth.BusinessLayer.Services;
 using Microsoft.AspNetCore.Mvc;
-
+using EhkiHealth.BusinessLayer.DTO.Notification;
+using EhkiHealth.BusinessLayer.Services;
 namespace EhkiHealth.PresentationLayer.Controllers
 {
     [ApiController]

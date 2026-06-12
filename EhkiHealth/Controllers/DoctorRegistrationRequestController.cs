@@ -14,10 +14,7 @@ namespace EhkiHealth.API.Controllers
         private readonly IDoctorRegistrationRequestRepository _repository;
         private readonly IWebHostEnvironment _environment;
 
-        public DoctorRegistrationRequestController(
-          IDoctorRegistrationRequestRepository repository,
-          IWebHostEnvironment environment,
-          EmailService emailService)
+        public DoctorRegistrationRequestController(IDoctorRegistrationRequestRepository repository,IWebHostEnvironment environment,EmailService emailService)
         {
             _repository = repository;
             _environment = environment;
@@ -25,89 +22,59 @@ namespace EhkiHealth.API.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> CreateRequest(
-      [FromForm] CreateDoctorRegistrationRequestDTO dto)
+        public async Task<IActionResult> CreateRequest([FromForm] CreateDoctorRegistrationRequestDTO dto)
         {
             try
             {
                 dto.Email = dto.Email.Trim().ToLower();
-
-                if (!Regex.IsMatch(
-                    dto.Email,
-                    @"^[a-zA-Z0-9._%+-]+@gmail\.com$"))
+                //نظفت الايميل
+                if (!Regex.IsMatch(dto.Email,@"^[a-zA-Z0-9._%+-]+@gmail\.com$"))
                 {
                     return BadRequest(new
                     {
                         message = "يجب استخدام بريد Gmail صحيح فقط"
                     });
                 }
-
-                bool emailExists =
-                    await _repository.EmailExistsAsync(dto.Email);
+                //هيك اكدت انو الايميل طابق الفورم الصحيح
+                bool emailExists =await _repository.EmailExistsAsync(dto.Email);
 
                 if (emailExists)
                 {
-                    return BadRequest(new
-                    {
-                        message = "هذا البريد الإلكتروني مستخدم مسبقاً"
-                    });
+                    return BadRequest(new{message = "هذا البريد الإلكتروني مستخدم مسبقاً"});
                 }
 
                 string? imagePath = null;
 
                 if (dto.ProfileImage != null)
                 {
-                    string uploadsFolder = Path.Combine(
-                        _environment.ContentRootPath,
-                        "wwwroot",
-                        "uploads",
-                        "doctor-profile-images"
-                    );
+                    string uploadsFolder = Path.Combine(_environment.ContentRootPath,"wwwroot","uploads","doctor-profile-images");
 
                     if (!Directory.Exists(uploadsFolder))
                     {
                         Directory.CreateDirectory(uploadsFolder);
                     }
+                    //انشاء ملفات السيرفر
+                    string fileName = Guid.NewGuid().ToString() +Path.GetExtension(dto.ProfileImage.FileName);
+                    //هون ولدت اسم جديد وفريد +جبت الامتداد ودمجت الاسم الجديد للصورة مع الامتداد
 
-                    string fileName =
-                        Guid.NewGuid().ToString() +
-                        Path.GetExtension(dto.ProfileImage.FileName);
-
-                    string filePath = Path.Combine(
-                        uploadsFolder,
-                        fileName
-                    );
-
-                    using (var stream = new FileStream(
-                        filePath,
-                        FileMode.Create))
+                    string filePath = Path.Combine(uploadsFolder,fileName);
+                    //هون جبت الباث كامل للصورة والملف ودمجتهم
+                    using (var stream = new FileStream(filePath,FileMode.Create))
                     {
                         await dto.ProfileImage.CopyToAsync(stream);
                     }
-
-                    imagePath =
-                        $"/uploads/doctor-profile-images/{fileName}";
+                    //مية مية هيك جبت filestream
+                    imagePath =$"/uploads/doctor-profile-images/{fileName}";
                 }
 
-                var result =
-                    await _repository.CreateRequestAsync(
-                        dto,
-                        imagePath
-                    );
+                var result =await _repository.CreateRequestAsync(dto,imagePath);
+                //هيك خلص ارسلت للrepositoryالبيانات عشان تنحفظ
+                int requestId = result.RequestId;//اخذت الrequestid 
+                string verificationCode = result.VerificationCode;//اخذت ال كود التفعيل 
 
-                int requestId = result.RequestId;
-                string verificationCode = result.VerificationCode;
+                await _emailService.SendDoctorVerificationCodeAsync(dto.Email,verificationCode);
 
-                await _emailService.SendDoctorVerificationCodeAsync(
-                    dto.Email,
-                    verificationCode
-                );
-
-                return Ok(new
-                {
-                    message = "تم إرسال رمز التحقق إلى بريدك الإلكتروني.",
-                    requestId
-                });
+                return Ok(new{message = "تم إرسال رمز التحقق إلى بريدك الإلكتروني.", requestId});
             }
             catch (Exception ex)
             {
@@ -119,13 +86,11 @@ namespace EhkiHealth.API.Controllers
         }
 
         [HttpPost("verify-email")]
-        public async Task<IActionResult> VerifyEmail(
-    [FromBody] VerifyDoctorEmailDTO dto)
+        public async Task<IActionResult> VerifyEmail([FromBody] VerifyDoctorEmailDTO dto)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(dto.Email) ||
-                    string.IsNullOrWhiteSpace(dto.Code))
+                if (string.IsNullOrWhiteSpace(dto.Email) ||string.IsNullOrWhiteSpace(dto.Code))
                 {
                     return BadRequest(new
                     {
@@ -133,23 +98,14 @@ namespace EhkiHealth.API.Controllers
                     });
                 }
 
-                bool verified = await _repository.VerifyEmailCodeAsync(
-                    dto.Email,
-                    dto.Code
-                );
+                bool verified = await _repository.VerifyEmailCodeAsync(dto.Email,dto.Code);//ارسلته للrepository عشان يتحقق منه هو 
 
                 if (!verified)
                 {
-                    return BadRequest(new
-                    {
-                        message = "كود التحقق غير صحيح أو منتهي الصلاحية"
-                    });
+                    return BadRequest(new{message = "كود التحقق غير صحيح أو منتهي الصلاحية"});
                 }
 
-                return Ok(new
-                {
-                    message = "تم التحقق من البريد الإلكتروني. الطلب الآن بانتظار موافقة الأدمن."
-                });
+                return Ok(new{message = "تم التحقق من البريد الإلكتروني. الطلب الآن بانتظار موافقة الأدمن."});
             }
             catch (Exception ex)
             {

@@ -1,4 +1,5 @@
-﻿using EhkiHealth.BusinessLayer.DTO.Patient;
+﻿using EhkiHealth.BusinessLayer.DTO.ChangePassword;
+using EhkiHealth.BusinessLayer.DTO.Patient;
 
 namespace EhkiHealth.DataAccessLayer.Interfaces
 {
@@ -12,5 +13,6 @@ namespace EhkiHealth.DataAccessLayer.Interfaces
         
 
         Task<bool> NicknameExistsAsync(string nickname);
+        Task<bool> ChangePasswordAsync(int patientId, ChangePasswordDTO dto);
     }
 }

@@ -11,10 +11,11 @@ namespace EhkiHealth.BusinessLayer.Interfaces
     {
 
         Task<bool> EmailExistsAsync(string email);
-
+        //فحص الايميل اذا كان موجود مسبقا
         Task<bool> AddRequestFilesAsync(int requestId, List<CreateDoctorRequestFileDTO> files);//بضيف ملفات الدكتور(شهادات \صور وغيره
+        //هون عشان ارسله الطلب
         Task<DoctorRegistrationRequestDetailsDTO?> GetByIdAsync(int requestId);//بستخدمها لما الادمن يضغط على طلب معين بتجيبله تفاصيل طلب معين
-
+        //عشان لما بدي اعرض طلب
         Task<IEnumerable<DoctorRegistrationRequestListDTO>> GetPendingRequestsAsync();//تجيب كل الطلبات اللي حالتها Pending
         Task<IEnumerable<DoctorRegistrationRequestListDTO>> GetByStatusAsync(string status);//تجيب الطلبات حسب الحالة
                                                                                             //Pending                                                                                   
@@ -26,10 +27,9 @@ namespace EhkiHealth.BusinessLayer.Interfaces
         //ترتيب المهام 
         //الدكتور بسجل ->يرفه الملفات->الادمن بشوف الطلب->الادمن بفتح الطلب->يقرر الرفض او القبول
 
-        Task<(int RequestId, string VerificationCode)> CreateRequestAsync(
-    CreateDoctorRegistrationRequestDTO dto,
-    string? profileImagePath
-);
+        Task<(int RequestId, string VerificationCode)> CreateRequestAsync(CreateDoctorRegistrationRequestDTO dto,string? profileImagePath);
+        //هيك انشئت الطلب 
         Task<bool> VerifyEmailCodeAsync(string email, string code);
+        
     }
 }

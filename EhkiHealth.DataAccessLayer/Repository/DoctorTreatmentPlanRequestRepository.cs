@@ -1149,20 +1149,20 @@ END AS is_unlocked
             await connection.OpenAsync();
 
             string subscriptionQuery = @"
-    SELECT
-        s.subscription_id,
-        s.plan_id,
-        pr.title AS plan_title,
-        s.patient_id,
-        p.nickname AS patient_name
-    FROM treatment_plan_subscriptions s
-    INNER JOIN doctor_treatment_plan_requests pr
-        ON s.plan_id = pr.plan_request_id
-    INNER JOIN patients p
-        ON s.patient_id = p.patient_id
-    WHERE s.plan_id = @PlanId
-      AND s.patient_id = @PatientId
-";
+        SELECT
+            s.subscription_id,
+            s.plan_id,
+            pr.title AS plan_title,
+            s.patient_id,
+            p.nickname AS patient_name
+        FROM treatment_plan_subscriptions s
+        INNER JOIN doctor_treatment_plan_requests pr
+            ON s.plan_id = pr.plan_request_id
+        INNER JOIN patients p
+            ON s.patient_id = p.patient_id
+        WHERE s.plan_id = @PlanId
+          AND s.patient_id = @PatientId
+    ";
 
             using SqlCommand subscriptionCommand =
                 new SqlCommand(subscriptionQuery, connection);
@@ -1197,29 +1197,29 @@ END AS is_unlocked
             st.stage_title,
             st.stage_description,
             CASE
-    WHEN EXISTS
-    (
-        SELECT 1
-        FROM treatment_plan_progress pg
-        WHERE pg.subscription_id = @SubscriptionId
-          AND pg.is_unlocked = 1
-          AND (
-                pg.stage_id = st.stage_id
-                OR pg.item_id IN
+                WHEN EXISTS
                 (
-                    SELECT item_id
-                    FROM doctor_treatment_plan_request_items
-                    WHERE stage_id = st.stage_id
+                    SELECT 1
+                    FROM treatment_plan_progress pg
+                    WHERE pg.subscription_id = @SubscriptionId
+                      AND pg.is_unlocked = 1
+                      AND (
+                            pg.stage_id = st.stage_id
+                            OR pg.item_id IN
+                            (
+                                SELECT item_id
+                                FROM doctor_treatment_plan_request_items
+                                WHERE stage_id = st.stage_id
+                            )
+                          )
                 )
-              )
-    )
-    THEN 1
+                THEN 1
 
-    WHEN st.is_unlocked_by_default = 1
-    THEN 1
+                WHEN st.is_unlocked_by_default = 1
+                THEN 1
 
-    ELSE 0
-END AS is_unlocked
+                ELSE 0
+            END AS is_unlocked
         FROM doctor_treatment_plan_request_stages st
         WHERE st.plan_request_id = @PlanId
         ORDER BY st.stage_number
@@ -1263,6 +1263,11 @@ END AS is_unlocked
                 it.title,
                 it.content,
                 it.expected_effect,
+                it.video_path,
+                it.session_date,
+                it.session_time,
+                it.duration_minutes,
+                it.activity_instructions,
                 ISNULL(pg.is_unlocked, 0) AS progress_unlocked,
                 ISNULL(pg.is_completed, 0) AS progress_completed,
                 it.is_available
@@ -1297,16 +1302,26 @@ END AS is_unlocked
                         ItemType = itemsReader["item_type"].ToString() ?? "",
                         ItemNumber = Convert.ToInt32(itemsReader["item_number"]),
                         Title = itemsReader["title"].ToString() ?? "",
+
                         Content = itemsReader["content"] == DBNull.Value
                             ? null
                             : itemsReader["content"].ToString(),
+
                         ExpectedEffect = itemsReader["expected_effect"] == DBNull.Value
                             ? null
                             : itemsReader["expected_effect"].ToString(),
+
+                        VideoPath = itemsReader["video_path"] == DBNull.Value
+                            ? null
+                            : itemsReader["video_path"].ToString(),
+
+                        
+
                         IsUnlocked =
                             itemProgressUnlocked ||
                             itemAvailable ||
                             stage.IsUnlocked,
+
                         IsCompleted =
                             Convert.ToBoolean(itemsReader["progress_completed"])
                     });
@@ -1318,13 +1333,9 @@ END AS is_unlocked
             return result;
         }
 
-        public async Task<bool> CompleteItemForPatientAsync(
-    int planId,
-    int patientId,
-    int itemId)
+        public async Task<bool> CompleteItemForPatientAsync(int planId,int patientId,int itemId)
         {
-            using SqlConnection connection =
-                new SqlConnection(_connectionString);
+            using SqlConnection connection =new SqlConnection(_connectionString);
 
             await connection.OpenAsync();
 
@@ -1398,7 +1409,190 @@ END AS is_unlocked
 
             return rows > 0;
         }
+        public async Task<bool> UnlockNextItemForPatientAsync(
+    int planId,
+    int patientId,
+    int itemId)
+        {
+            using SqlConnection connection =
+                new SqlConnection(_connectionString);
 
+            await connection.OpenAsync();
+
+            string subscriptionQuery = @"
+        SELECT TOP 1 subscription_id
+        FROM treatment_plan_subscriptions
+        WHERE plan_id = @PlanId
+          AND patient_id = @PatientId
+    ";
+
+            using SqlCommand subscriptionCommand =
+                new SqlCommand(subscriptionQuery, connection);
+
+            subscriptionCommand.Parameters.AddWithValue("@PlanId", planId);
+            subscriptionCommand.Parameters.AddWithValue("@PatientId", patientId);
+
+            object? subscriptionResult =
+                await subscriptionCommand.ExecuteScalarAsync();
+
+            if (subscriptionResult == null)
+                return false;
+
+            int subscriptionId = Convert.ToInt32(subscriptionResult);
+
+            string currentItemQuery = @"
+        SELECT
+            it.item_id,
+            it.stage_id,
+            it.item_number,
+            it.item_type,
+            st.stage_number
+        FROM doctor_treatment_plan_request_items it
+        INNER JOIN doctor_treatment_plan_request_stages st
+            ON it.stage_id = st.stage_id
+        WHERE it.item_id = @ItemId
+          AND st.plan_request_id = @PlanId
+    ";
+
+            using SqlCommand currentItemCommand =
+                new SqlCommand(currentItemQuery, connection);
+
+            currentItemCommand.Parameters.AddWithValue("@ItemId", itemId);
+            currentItemCommand.Parameters.AddWithValue("@PlanId", planId);
+
+            using SqlDataReader reader =
+                await currentItemCommand.ExecuteReaderAsync();
+
+            if (!await reader.ReadAsync())
+                return false;
+
+            int currentStageId = Convert.ToInt32(reader["stage_id"]);
+            int currentItemNumber = Convert.ToInt32(reader["item_number"]);
+            int currentStageNumber = Convert.ToInt32(reader["stage_number"]);
+            string currentItemType = reader["item_type"].ToString() ?? "";
+
+            reader.Close();
+
+            string nextItemQuery = @"
+        SELECT TOP 1
+            it.item_id,
+            it.stage_id
+        FROM doctor_treatment_plan_request_items it
+        INNER JOIN doctor_treatment_plan_request_stages st
+            ON it.stage_id = st.stage_id
+        WHERE st.plan_request_id = @PlanId
+          AND it.stage_id = @CurrentStageId
+          AND it.item_type = @CurrentItemType
+          AND it.item_number > @CurrentItemNumber
+        ORDER BY it.item_number
+    ";
+
+            using SqlCommand nextItemCommand =
+                new SqlCommand(nextItemQuery, connection);
+
+            nextItemCommand.Parameters.AddWithValue("@PlanId", planId);
+            nextItemCommand.Parameters.AddWithValue("@CurrentStageId", currentStageId);
+            nextItemCommand.Parameters.AddWithValue("@CurrentItemType", currentItemType);
+            nextItemCommand.Parameters.AddWithValue("@CurrentItemNumber", currentItemNumber);
+
+            int? nextItemId = null;
+            int? nextStageId = null;
+
+            using SqlDataReader nextReader =
+                await nextItemCommand.ExecuteReaderAsync();
+
+            if (await nextReader.ReadAsync())
+            {
+                nextItemId = Convert.ToInt32(nextReader["item_id"]);
+                nextStageId = Convert.ToInt32(nextReader["stage_id"]);
+            }
+
+            nextReader.Close();
+
+            if (nextItemId == null)
+            {
+                string nextStageFirstItemQuery = @"
+            SELECT TOP 1
+                it.item_id,
+                it.stage_id
+            FROM doctor_treatment_plan_request_stages st
+            INNER JOIN doctor_treatment_plan_request_items it
+                ON st.stage_id = it.stage_id
+            WHERE st.plan_request_id = @PlanId
+              AND st.stage_number > @CurrentStageNumber
+            ORDER BY st.stage_number, it.item_type, it.item_number
+        ";
+
+                using SqlCommand nextStageCommand =
+                    new SqlCommand(nextStageFirstItemQuery, connection);
+
+                nextStageCommand.Parameters.AddWithValue("@PlanId", planId);
+                nextStageCommand.Parameters.AddWithValue("@CurrentStageNumber", currentStageNumber);
+
+                using SqlDataReader nextStageReader =
+                    await nextStageCommand.ExecuteReaderAsync();
+
+                if (await nextStageReader.ReadAsync())
+                {
+                    nextItemId = Convert.ToInt32(nextStageReader["item_id"]);
+                    nextStageId = Convert.ToInt32(nextStageReader["stage_id"]);
+                }
+
+                nextStageReader.Close();
+            }
+
+            if (nextItemId == null || nextStageId == null)
+                return true;
+
+            string unlockQuery = @"
+        MERGE treatment_plan_progress AS target
+        USING
+        (
+            SELECT
+                @SubscriptionId AS subscription_id,
+                @StageId AS stage_id,
+                @ItemId AS item_id
+        ) AS source
+        ON target.subscription_id = source.subscription_id
+           AND target.item_id = source.item_id
+
+        WHEN MATCHED THEN
+            UPDATE SET
+                is_unlocked = 1,
+                unlocked_at = ISNULL(target.unlocked_at, GETDATE())
+
+        WHEN NOT MATCHED THEN
+            INSERT
+            (
+                subscription_id,
+                stage_id,
+                item_id,
+                is_unlocked,
+                is_completed,
+                unlocked_at
+            )
+            VALUES
+            (
+                source.subscription_id,
+                source.stage_id,
+                source.item_id,
+                1,
+                0,
+                GETDATE()
+            );
+    ";
+
+            using SqlCommand unlockCommand =
+                new SqlCommand(unlockQuery, connection);
+
+            unlockCommand.Parameters.AddWithValue("@SubscriptionId", subscriptionId);
+            unlockCommand.Parameters.AddWithValue("@StageId", nextStageId.Value);
+            unlockCommand.Parameters.AddWithValue("@ItemId", nextItemId.Value);
+
+            await unlockCommand.ExecuteNonQueryAsync();
+
+            return true;
+        }
         public async Task UpdatePatientProgressAsync(
     int planId,
     int patientId)
